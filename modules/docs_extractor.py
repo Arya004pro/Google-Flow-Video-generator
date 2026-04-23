@@ -56,6 +56,23 @@ def _infer_image_extension(url: str) -> str:
     return "jpg"
 
 
+def _detect_image_extension_from_bytes(raw: bytes, fallback_ext: str = "jpg") -> str:
+    """Detect extension using file signatures to handle mislabeled URLs/data URIs."""
+    if len(raw) >= 12 and raw[:3] == b"\xff\xd8\xff":
+        return "jpg"
+    if len(raw) >= 8 and raw[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png"
+    if len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return "webp"
+    if len(raw) >= 6 and raw[:6] in (b"GIF87a", b"GIF89a"):
+        return "gif"
+    if len(raw) >= 2 and raw[:2] == b"BM":
+        return "bmp"
+    if len(raw) >= 12 and raw[4:12] in (b"ftypavif", b"ftypavis"):
+        return "avif"
+    return fallback_ext or "jpg"
+
+
 # ── Browser-based authenticated fetch ───────────────────────────────────────
 
 
@@ -141,6 +158,8 @@ def _download_image(page: Page, url: str, save_path: Path) -> Path:
 
     save_path.parent.mkdir(parents=True, exist_ok=True)
 
+    fallback_ext = save_path.suffix.lstrip(".") or _infer_image_extension(url)
+
     if url.startswith("data:"):
         # Embedded base64 data URI -- decode directly, no fetch needed
         log.info(f"   Decoding embedded data URI -> {save_path.name}")
@@ -152,9 +171,14 @@ def _download_image(page: Page, url: str, save_path: Path) -> Path:
         log.info(f"   Downloading image -> {save_path.name}")
         raw = _browser_fetch_base64(page, url)
 
-    save_path.write_bytes(raw)
-    log.info(f"   Saved: {save_path} ({len(raw):,} bytes)")
-    return save_path
+    detected_ext = _detect_image_extension_from_bytes(raw, fallback_ext=fallback_ext)
+    final_path = save_path.with_suffix(f".{detected_ext}")
+
+    final_path.write_bytes(raw)
+    log.info(
+        f"   Saved: {final_path} ({len(raw):,} bytes) [detected_ext={detected_ext}]"
+    )
+    return final_path
 
 
 # ── HTML table parsing ───────────────────────────────────────────────────────
@@ -260,9 +284,13 @@ def _parse_and_download(html: str, page: Page) -> list[dict]:
         start_path = IMAGES_DIR / f"row{row_idx:03d}_start.{start_ext}"
         end_path = IMAGES_DIR / f"row{row_idx:03d}_end.{end_ext}"
 
+        log.info(
+            f"   Row {row_idx} image type hints -> start:{start_ext} end:{end_ext}"
+        )
+
         try:
-            _download_image(page, start_img_url, start_path)
-            _download_image(page, end_img_url, end_path)
+            start_path = _download_image(page, start_img_url, start_path)
+            end_path = _download_image(page, end_img_url, end_path)
         except Exception as e:
             log.error(f"Row {row_idx}: Image download failed -- {e}. Skipping.")
             continue

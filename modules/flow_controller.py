@@ -233,25 +233,30 @@ def verify_and_apply_config(page: Page):
 # ── Phase C: Upload frames ───────────────────────────────────────────────────
 
 
-def _wait_for_upload_complete(page: Page, frame_label: str):
+def _wait_for_upload_complete(page: Page, frame_label: str, image_name: str):
     """
-    Wait for the frame image to fully render (100 %).
-    The user confirmed the UI shows '100%' when done.
-    Falls back to progressive timeouts if the text is not found.
+    Wait for a frame upload to be accepted by Flow.
+
+    Some Flow builds do not expose a stable progress percentage in the DOM,
+    so we verify using practical UI signals and avoid long blind waits.
     """
-    log.info(f"   Waiting for {frame_label} frame to reach 100 %...")
+    log.info(f"   Waiting for {frame_label} frame upload confirmation...")
 
     strategies = [
-        # Strategy 1: explicit 100% text appears (most reliable per user)
-        lambda: page.locator(':text("100%"), :text-matches("100\\s*%")').wait_for(
-            timeout=IMAGE_RENDER_TIMEOUT
+        # Uploaded asset name appears in the asset panel.
+        lambda: page.locator(f':text-is("{image_name}")').first.wait_for(
+            state="visible",
+            timeout=35_000,
         ),
-        # Strategy 2: any loading/progress spinner disappears
-        lambda: page.wait_for_function(
-            """() => !document.querySelector(
-                '[class*="loading"], [class*="progress"], [class*="spinner"]'
-            )""",
-            timeout=IMAGE_RENDER_TIMEOUT,
+        # Asset picker closes after file is accepted.
+        lambda: page.locator(':text("Upload image")').first.wait_for(
+            state="hidden",
+            timeout=25_000,
+        ),
+        # Fallback for UIs that still show percentage text.
+        lambda: page.locator(':text("100%"), :text-matches("100\\s*%")').wait_for(
+            state="visible",
+            timeout=min(IMAGE_RENDER_TIMEOUT, 45_000),
         ),
     ]
 
@@ -259,17 +264,17 @@ def _wait_for_upload_complete(page: Page, frame_label: str):
         try:
             strategy()
             log.info(f"   ✅ {frame_label} frame upload complete (strategy {i}).")
-            page.wait_for_timeout(2_000)  # extra buffer after 100%
+            page.wait_for_timeout(600)
             return
         except Exception:
             pass
 
-    # Fallback: fixed generous wait
+    # Fallback: short buffer so we don't stall for minutes.
     log.warning(
-        f"   ⚠  Could not detect 100% for {frame_label} frame. "
-        f"Waiting 20 s as fallback..."
+        f"   ⚠  Could not confirm {frame_label} frame upload via UI signals. "
+        f"Proceeding after a short buffer."
     )
-    page.wait_for_timeout(20_000)
+    page.wait_for_timeout(2_000)
 
 
 def upload_frame(page: Page, frame_label: str, image_path: Path):
@@ -314,7 +319,7 @@ def upload_frame(page: Page, frame_label: str, image_path: Path):
     log.info(f"   File selected: {image_path.name}")
 
     # 4. Wait for the render to complete
-    _wait_for_upload_complete(page, frame_label)
+    _wait_for_upload_complete(page, frame_label, image_path.name)
 
 
 # ── Phase D: Paste prompt and submit ────────────────────────────────────────
@@ -392,6 +397,10 @@ def paste_prompt_and_submit(page: Page, prompt: str):
         raise RuntimeError("Prompt text was not inserted into Flow input box.")
 
     log.info("   Prompt verified in input box.")
+    log.info(f"   Prompt preview: {prompt[:120].replace(chr(10), ' ')}")
+
+    # Keep prompt visible briefly so the operator can see it before submit.
+    page.wait_for_timeout(3000)
 
     # Submit generation. Prefer explicit Create/arrow action, then Enter fallback.
     submit_btn = page.locator(
@@ -446,22 +455,130 @@ def _find_candidate_more_buttons(page: Page) -> list:
             if box.get("y", 0) < 70:
                 continue
 
-            candidates.append(btn)
+            bid = ""
+            try:
+                bid = btn.get_attribute("id", timeout=200) or ""
+            except Exception:
+                pass
+
+            signature = (
+                f"{bid}|{int(box.get('x', 0))}|{int(box.get('y', 0))}|"
+                f"{int(box.get('width', 0))}|{int(box.get('height', 0))}"
+            )
+
+            candidates.append(
+                {"locator": btn, "signature": signature, "y": box.get("y", 0)}
+            )
         except Exception:
             continue
 
     return candidates
 
 
-def _open_download_submenu(page: Page) -> bool:
-    """Try available media-card 3-dot buttons until Download becomes visible."""
-    for btn in _find_candidate_more_buttons(page):
+def _reveal_media_card_controls(page: Page):
+    """Hover likely media tiles to reveal hidden card action buttons (including ⋮)."""
+    media = page.locator("video, img")
+    try:
+        count = min(media.count(), 40)
+    except Exception:
+        return
+
+    hovered = 0
+    for i in range(count - 1, -1, -1):
+        tile = media.nth(i)
+        try:
+            if not tile.is_visible(timeout=200):
+                continue
+            box = tile.bounding_box()
+            if not box:
+                continue
+            if (
+                box.get("y", 0) < 70
+                or box.get("width", 0) < 120
+                or box.get("height", 0) < 80
+            ):
+                continue
+
+            tile.hover()
+            page.wait_for_timeout(150)
+            hovered += 1
+            if hovered >= 4:
+                return
+        except Exception:
+            continue
+
+
+def _visible_more_button_signatures(page: Page) -> set[str]:
+    """Get signatures for visible media-card 3-dot buttons."""
+    return {c["signature"] for c in _find_candidate_more_buttons(page)}
+
+
+def _is_video_filename(name: str | None) -> bool:
+    if not name:
+        return False
+    lower = name.lower()
+    return lower.endswith((".mp4", ".webm", ".mov", ".mkv"))
+
+
+def _open_download_submenu(
+    page: Page,
+    preferred_signatures: set[str] | None = None,
+    excluded_signatures: set[str] | None = None,
+):
+    """
+    Try available media-card 3-dot buttons until Download is triggered.
+    Returns (opened, direct_download_obj, used_signature).
+    """
+    excluded_signatures = excluded_signatures or set()
+
+    candidates = _find_candidate_more_buttons(page)
+    if not candidates:
+        _reveal_media_card_controls(page)
+        candidates = _find_candidate_more_buttons(page)
+
+    ordered = candidates
+    if preferred_signatures:
+        preferred = [c for c in candidates if c["signature"] in preferred_signatures]
+        others = [c for c in candidates if c["signature"] not in preferred_signatures]
+        ordered = preferred + others
+
+    for item in ordered:
+        if item["signature"] in excluded_signatures:
+            continue
+
+        btn = item["locator"]
         try:
             _click(page, btn, "candidate 3-dot menu")
             download_item = page.locator(':text-matches("^Download$", "i")').first
-            if download_item.count() > 0 and download_item.is_visible(timeout=1_200):
+            if download_item.count() > 0 and download_item.is_visible(timeout=3_000):
+                # Many UIs show the quality submenu on hover.
+                try:
+                    download_item.hover()
+                    page.wait_for_timeout(250)
+                    quick_res = page.locator(
+                        ':text-matches("1080p|720p|270p", "i")'
+                    ).first
+                    quick_res.wait_for(state="visible", timeout=2_000)
+                    return True, None, item["signature"]
+                except Exception:
+                    pass
+
                 _click(page, download_item, "Download menu item")
-                return True
+
+                # If resolution menu appears, caller will handle quality selection.
+                quick_res = page.locator(':text-matches("1080p|720p|270p", "i")').first
+                try:
+                    quick_res.wait_for(state="visible", timeout=2_500)
+                    return True, None, item["signature"]
+                except Exception:
+                    pass
+
+                # Some cards trigger direct download without quality submenu.
+                try:
+                    direct = page.wait_for_event("download", timeout=4_000)
+                    return True, direct, item["signature"]
+                except Exception:
+                    return True, None, item["signature"]
             page.keyboard.press("Escape")
             page.wait_for_timeout(250)
         except Exception:
@@ -472,10 +589,126 @@ def _open_download_submenu(page: Page) -> bool:
                 pass
             continue
 
+    return False, None, None
+
+
+def _upscaling_visible(page: Page) -> bool:
+    """Detect Flow upscaling toast/state after selecting high-res download."""
+    toast = page.locator(':text-matches("Upscaling", "i")').first
+    try:
+        return toast.is_visible(timeout=200)
+    except Exception:
+        return False
+
+
+def _download_from_resolution_menu(page: Page, save_path: Path) -> bool:
+    """Try quality options in priority order and save if a video download starts."""
+    resolution_candidates = [
+        (
+            "1080p",
+            ':text-matches("1080p", "i"), [data-quality="1080p"]',
+        ),
+        (
+            "720p",
+            ':text-matches("720p", "i"), [data-quality="720p"]',
+        ),
+        (
+            "270p",
+            ':text-matches("270p", "i"), [data-quality="270p"]',
+        ),
+    ]
+
+    for quality, selector in resolution_candidates:
+        locs = page.locator(selector)
+        try:
+            count = min(locs.count(), 8)
+        except Exception:
+            continue
+
+        for i in range(count):
+            option = locs.nth(i)
+            try:
+                if not option.is_visible(timeout=300):
+                    continue
+
+                try:
+                    with page.expect_download(timeout=15_000) as dl_info:
+                        _click(page, option, f"{quality} resolution")
+                    download = dl_info.value
+                except PlaywrightTimeoutError:
+                    if not _upscaling_visible(page):
+                        continue
+                    # Upscaling paths can take longer before download starts.
+                    download = page.wait_for_event("download", timeout=240_000)
+
+                suggested = download.suggested_filename or ""
+                if not _is_video_filename(suggested):
+                    log.warning(
+                        f"   Downloaded non-video file from {quality} option ({suggested}). Retrying..."
+                    )
+                    continue
+
+                if quality != "1080p":
+                    log.warning(f"   1080p not available; falling back to {quality}.")
+
+                save_path.parent.mkdir(parents=True, exist_ok=True)
+                log.info(f"   Saving video to: {save_path}")
+                download.save_as(str(save_path))
+                log.info(f"✅ Video saved → {save_path}")
+                return True
+            except Exception:
+                continue
+
     return False
 
 
-def wait_and_download_1080p(page: Page, save_path: Path):
+def _generation_progress_visible(page: Page) -> bool:
+    """Return True while Flow visibly shows in-progress generation percentage."""
+    # Broad JS-based scan catches percentage overlays with varying wrappers.
+    try:
+        has_percent = page.evaluate(
+            """() => {
+                const re = /\b((?:[1-9]?\d)|100)%\b/;
+                const nodes = Array.from(document.querySelectorAll('body *'));
+                for (const el of nodes) {
+                    const style = window.getComputedStyle(el);
+                    if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) {
+                        continue;
+                    }
+                    const rect = el.getBoundingClientRect();
+                    if (!rect || rect.width < 2 || rect.height < 2) {
+                        continue;
+                    }
+                    const txt = (el.textContent || '').trim();
+                    if (txt && re.test(txt)) {
+                        return true;
+                    }
+                }
+                return false;
+            }"""
+        )
+        if has_percent:
+            return True
+    except Exception:
+        pass
+
+    # Generic fallback for alternative progress widgets.
+    generic_progress = page.locator(
+        '[role="progressbar"], [aria-label*="generating" i], [aria-label*="processing" i]'
+    )
+    try:
+        return generic_progress.first.is_visible(timeout=150)
+    except Exception:
+        return False
+
+
+def wait_and_download_1080p(
+    page: Page,
+    save_path: Path,
+    *,
+    submitted_at: float,
+    baseline_menu_signatures: set[str],
+):
     """
     Polls until the generated video is ready (3-dot button visible),
     then downloads it at 1080p resolution.
@@ -488,42 +721,75 @@ def wait_and_download_1080p(page: Page, save_path: Path):
     )
 
     deadline = time.time() + GENERATION_TIMEOUT / 1_000
-    download_menu_opened = False
+    min_guard_seconds = 20
+    cooldown_until: dict[str, float] = {}
 
     while time.time() < deadline:
-        if _open_download_submenu(page):
-            download_menu_opened = True
-            break
+        elapsed = time.time() - submitted_at
+        current_sigs = _visible_more_button_signatures(page)
+        new_sigs = {sig for sig in current_sigs if sig not in baseline_menu_signatures}
+
+        now = time.time()
+        excluded = {sig for sig, until in cooldown_until.items() if until > now}
+        preferred = {sig for sig in new_sigs if sig not in excluded}
+        if not preferred:
+            preferred = {sig for sig in current_sigs if sig not in excluded}
+
+        if _generation_progress_visible(page):
+            log.info("   Generation progress is visible... checking again in 5 s")
+            page.wait_for_timeout(POLL_INTERVAL)
+            continue
+
+        if elapsed < min_guard_seconds:
+            log.info("   Waiting for post-submit guard window... checking again in 5 s")
+            page.wait_for_timeout(POLL_INTERVAL)
+            continue
+
+        opened, direct_download, used_signature = _open_download_submenu(
+            page,
+            preferred_signatures=preferred,
+            excluded_signatures=excluded,
+        )
+        if opened:
+            if direct_download is not None:
+                suggested = direct_download.suggested_filename or ""
+                if not _is_video_filename(suggested):
+                    log.warning(
+                        f"   Direct download was not a video ({suggested}); trying another card."
+                    )
+                    if used_signature:
+                        cooldown_until[used_signature] = time.time() + 20
+                    continue
+
+                save_path.parent.mkdir(parents=True, exist_ok=True)
+                log.info(f"   Saving video to: {save_path}")
+                direct_download.save_as(str(save_path))
+                log.info("✅ Video saved via direct Download action.")
+                return save_path
+
+            if _download_from_resolution_menu(page, save_path):
+                return save_path
+
+            log.info(
+                "   Download menu opened, but no usable resolution video download found. Trying another card..."
+            )
+            if used_signature:
+                cooldown_until[used_signature] = time.time() + 20
+            try:
+                page.keyboard.press("Escape")
+                page.wait_for_timeout(250)
+            except Exception:
+                pass
+            page.wait_for_timeout(POLL_INTERVAL)
+            continue
+
         log.info("   Still generating... checking again in 5 s")
         page.wait_for_timeout(POLL_INTERVAL)
 
-    if not download_menu_opened:
-        raise TimeoutError(
-            f"Video not ready after {GENERATION_TIMEOUT // 60_000} minutes.\n"
-            "Consider increasing GENERATION_TIMEOUT in config.py."
-        )
-
-    log.info("✅ Video generation complete. Starting download...")
-
-    # Sub-menu opens — click "1080p"
-    resolution_item = page.locator(
-        ':text-matches("^1080p$", "i"), '
-        ':text-matches("^1080p\\b", "i"), '
-        '[data-quality="1080p"]'
-    ).first
-    resolution_item.wait_for(state="visible", timeout=5_000)
-
-    # Intercept the file download and save it
-    save_path.parent.mkdir(parents=True, exist_ok=True)
-    log.info(f"   Saving video to: {save_path}")
-
-    with page.expect_download(timeout=120_000) as dl_info:
-        _click(page, resolution_item, "1080p resolution")
-
-    download = dl_info.value
-    download.save_as(str(save_path))
-    log.info(f"✅ Video saved → {save_path}")
-    return save_path
+    raise TimeoutError(
+        f"Video not ready/downloadable after {GENERATION_TIMEOUT // 60_000} minutes.\n"
+        f"Tried {len(cooldown_until)} candidate output cards."
+    )
 
 
 # ── Phase F: Full row pipeline ───────────────────────────────────────────────
@@ -557,15 +823,24 @@ def process_row(page: Page, row: dict) -> Path:
     upload_frame(page, "Start", row["local_images"][0])
     upload_frame(page, "End", row["local_images"][1])
 
+    # Baseline menu signatures before submit; used to detect only new outputs.
+    baseline_menu_signatures = _visible_more_button_signatures(page)
+
     # Step 5: Prompt
     paste_prompt_and_submit(page, row["prompt"])
+    submitted_at = time.time()
 
     # Step 6: Wait and download
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     video_name = VIDEO_NAME_TEMPLATE.format(row_num=row_num, timestamp=timestamp)
     save_path = VIDEOS_DIR / video_name
 
-    wait_and_download_1080p(page, save_path)
+    wait_and_download_1080p(
+        page,
+        save_path,
+        submitted_at=submitted_at,
+        baseline_menu_signatures=baseline_menu_signatures,
+    )
 
     log.info(f"✅ Row {row_num} complete → {save_path}")
     return save_path
