@@ -25,12 +25,12 @@ def attach_to_brave() -> tuple:
     p = sync_playwright().start()
     try:
         browser = p.chromium.connect_over_cdp(CDP_ENDPOINT)
-        log.info(f"âœ… Attached to Brave via CDP at {CDP_ENDPOINT}")
+        log.info(f"[OK] Attached to Brave via CDP at {CDP_ENDPOINT}")
     except Exception as e:
         p.stop()
         raise RuntimeError(
             f"\n{'='*60}\n"
-            f"âŒ  Could not connect to Brave at {CDP_ENDPOINT}\n"
+            f"[ERROR] Could not connect to Brave at {CDP_ENDPOINT}\n"
             f"{'='*60}\n"
             f"ACTION REQUIRED:\n"
             f"  1. Close your current Brave browser.\n"

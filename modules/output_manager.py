@@ -53,7 +53,7 @@ def print_summary(results: dict):
     ok = results.get("success", [])
     fail = results.get("failed", [])
     log.info("")
-    log.info(f"âœ… Completed: {len(ok)} succeeded, {len(fail)} failed")
+    log.info(f"[OK] Completed: {len(ok)} succeeded, {len(fail)} failed")
     if fail:
         log.warning(f"Failed rows: {fail}")
     log.info("")

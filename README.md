@@ -5,7 +5,7 @@ Automated system to extract images from Google Docs and generate videos using Go
 ## ðŸŽ¯ What This Project Does
 
 1. **Extracts images from a Google Doc** â€” Parses a structured table containing image frames (start/end) and prompts
-2. **Uploads frames to Google Flow** â€” Configures video settings (1080p, 16:9 aspect ratio)
+2. **Uploads frames to Google Flow** â€” Configures video settings (1080p, 9:16 aspect ratio)
 3. **Pastes prompts and generates videos** â€” Automates text entry and video generation
 4. **Downloads 1080p videos** â€” Automatically saves generated videos to disk
 5. **Provides REST API** â€” Allows external tools (like project managers) to trigger batch jobs
@@ -94,7 +94,7 @@ python automation_runner.py
 ### Option 2: Web UI Dashboard (Browser-based)
 
 ```bash
-python api_dashboard_server.py
+python api_server.py
 ```
 
 Then open: **http://localhost:5001** in your browser
@@ -108,7 +108,7 @@ Then open: **http://localhost:5001** in your browser
 
 Launch the API server:
 ```bash
-python api_dashboard_server.py
+python api_server.py
 ```
 
 Then use these endpoints:
@@ -197,7 +197,7 @@ Response:
 d:\Video generator/
 â”œâ”€â”€ config.py                    # Central configuration (paths, timeouts, selectors)
 â”œâ”€â”€ automation_runner.py                      # Orchestrator & CLI entry point
-â”œâ”€â”€ api_dashboard_server.py                    # Flask web UI + REST API server
+â”œâ”€â”€ api_server.py                    # Flask web UI + REST API server
 â”œâ”€â”€ requirements.txt             # Python dependencies
 â”œâ”€â”€ .env                         # Configuration (GOOGLE_DOC_ID) â€” not in repo
 â”œâ”€â”€ launch_brave_debug.bat       # Batch file to launch Brave in debug mode
@@ -234,7 +234,7 @@ d:\Video generator/
 ### Phase 3: Video Generation Loop
 For each row:
 1. **Create new Flow project**
-2. **Apply config** â€” Set Video output, Frames input, 16:9 aspect, 1x zoom
+2. **Apply config** â€” Set Video output, Frames input, 9:16 aspect, 1x zoom
 3. **Upload frames** â€” Start and End images
 4. **Paste prompt** â€” Populate text field
 5. **Monitor generation** â€” Poll for completion (up to 10 minutes)
@@ -427,5 +427,7 @@ This project is for automation and integration purposes.
 
 **Last Updated:** May 2026  
 **Tested with:** Python 3.14, Playwright 1.44.0, Brave Browser
+
+
 
 

@@ -26,7 +26,7 @@ GOOGLE_DOC_ID = os.getenv(
 REQUIRED_CONFIG = {
     "mode": "Video",  # Video (not Image)
     "type": "Frames",  # Frames (not Ingredients)
-    "aspect": "16:9",  # 16:9 landscape
+    "aspect": "9:16",  # 9:16 portrait
     "count": "x1",  # 1 video per run
     "model": "Veo 3.1 - Fast",  # model dropdown value
 }
@@ -36,6 +36,7 @@ FLOW_SELECTORS = {
     "video_tab": 'button[id^="radix-"][id$="-trigger-VIDEO"][role="tab"]',
     "frames_tab": 'button[id^="radix-"][id$="-trigger-VIDEO_FRAMES"][role="tab"]',
     "landscape_tab": 'button[id^="radix-"][id$="-trigger-LANDSCAPE"][role="tab"]',
+    "portrait_tab": 'button[id^="radix-"][id$="-trigger-PORTRAIT"][role="tab"]',
     "count_x1_tab": 'button[id^="radix-"][id$="-trigger-1"][role="tab"]',
     "prompt_box": 'div[role="textbox"][contenteditable="true"]',
 }
