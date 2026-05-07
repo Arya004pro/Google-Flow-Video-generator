@@ -1,6 +1,6 @@
-"""
-modules/docs_extractor.py
-─────────────────────────
+﻿"""
+modules/google_doc_row_extractor.py
+â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 Extracts the table from the Google Doc WITHOUT using the Google Cloud API.
 
 Strategy (no credentials needed):
@@ -73,7 +73,7 @@ def _detect_image_extension_from_bytes(raw: bytes, fallback_ext: str = "jpg") ->
     return fallback_ext or "jpg"
 
 
-# ── Browser-based authenticated fetch ───────────────────────────────────────
+# â”€â”€ Browser-based authenticated fetch â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 
 def _browser_fetch_text(page: Page, url: str) -> str:
@@ -123,7 +123,7 @@ def _browser_fetch_base64(page: Page, url: str) -> bytes:
     return base64.b64decode(b64)
 
 
-# ── Google Doc HTML export ───────────────────────────────────────────────────
+# â”€â”€ Google Doc HTML export â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 
 def _fetch_doc_html(page: Page, doc_id: str) -> str:
@@ -132,19 +132,17 @@ def _fetch_doc_html(page: Page, doc_id: str) -> str:
     Navigates to docs.google.com first to be in the right origin for fetch().
     """
     if "google.com" not in page.url:
-        log.info("   Navigating to docs.google.com to establish origin...")
         page.goto(
             "https://docs.google.com", wait_until="domcontentloaded", timeout=20_000
         )
         page.wait_for_timeout(1_500)
 
     export_url = f"https://docs.google.com/document/d/{doc_id}/export?format=html"
-    log.info("Fetching Google Doc HTML export...")
     html = _browser_fetch_text(page, export_url)
     return html
 
 
-# ── Image downloading ────────────────────────────────────────────────────────
+# â”€â”€ Image downloading â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 
 def _download_image(page: Page, url: str, save_path: Path) -> Path:
@@ -162,26 +160,21 @@ def _download_image(page: Page, url: str, save_path: Path) -> Path:
 
     if url.startswith("data:"):
         # Embedded base64 data URI -- decode directly, no fetch needed
-        log.info(f"   Decoding embedded data URI -> {save_path.name}")
         # Format: data:image/jpeg;base64,<base64data>
         header, b64_data = url.split(",", 1)
         raw = base64.b64decode(b64_data)
     else:
         # External URL -- fetch via browser auth
-        log.info(f"   Downloading image -> {save_path.name}")
         raw = _browser_fetch_base64(page, url)
 
     detected_ext = _detect_image_extension_from_bytes(raw, fallback_ext=fallback_ext)
     final_path = save_path.with_suffix(f".{detected_ext}")
 
     final_path.write_bytes(raw)
-    log.info(
-        f"   Saved: {final_path} ({len(raw):,} bytes) [detected_ext={detected_ext}]"
-    )
     return final_path
 
 
-# ── HTML table parsing ───────────────────────────────────────────────────────
+# â”€â”€ HTML table parsing â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 
 def _parse_and_download(html: str, page: Page) -> list[dict]:
@@ -217,7 +210,7 @@ def _parse_and_download(html: str, page: Page) -> list[dict]:
             f"   Row {row_idx}: {len(cells)} cells, imgs per cell: {cell_img_counts}"
         )
 
-        # ── Detect column layout ──────────────────────────────────────
+        # â”€â”€ Detect column layout â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         if len(cells) >= 4:
             # 4-column: NUMBER | START FRAME | END FRAME | PROMPT
             start_cell = cells[1]
@@ -268,7 +261,7 @@ def _parse_and_download(html: str, page: Page) -> list[dict]:
             log.warning(f"Row {row_idx}: Only {len(cells)} cells -- skipping.")
             continue
 
-        # ── Extract prompt text ───────────────────────────────────────
+        # â”€â”€ Extract prompt text â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         prompt = prompt_cell.get_text(separator="\n").strip()
         if not prompt:
             log.warning(f"Row {row_idx}: Empty prompt. Skipping.")
@@ -277,22 +270,18 @@ def _parse_and_download(html: str, page: Page) -> list[dict]:
         log.info(f"   Row {row_idx} start_url: {start_img_url[:70]}")
         log.info(f"   Row {row_idx} end_url:   {end_img_url[:70]}")
 
-        # ── Download images via browser ───────────────────────────────
+        # â”€â”€ Download images via browser â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         IMAGES_DIR.mkdir(parents=True, exist_ok=True)
         start_ext = _infer_image_extension(start_img_url)
         end_ext = _infer_image_extension(end_img_url)
         start_path = IMAGES_DIR / f"row{row_idx:03d}_start.{start_ext}"
         end_path = IMAGES_DIR / f"row{row_idx:03d}_end.{end_ext}"
 
-        log.info(
-            f"   Row {row_idx} image type hints -> start:{start_ext} end:{end_ext}"
-        )
-
         try:
             start_path = _download_image(page, start_img_url, start_path)
             end_path = _download_image(page, end_img_url, end_path)
         except Exception as e:
-            log.error(f"Row {row_idx}: Image download failed -- {e}. Skipping.")
+            log.error(f"Row {row_idx}: Image download failed -- {e}")
             continue
 
         rows.append(
@@ -302,16 +291,11 @@ def _parse_and_download(html: str, page: Page) -> list[dict]:
                 "local_images": [start_path, end_path],
             }
         )
-        log.info(
-            f"[OK] Row {row_idx} extracted: {len(prompt):,} chars prompt, "
-            f"images -> {start_path.name} / {end_path.name}"
-        )
 
-    log.info(f"Total rows extracted: {len(rows)}")
     return rows
 
 
-# ── Public API ───────────────────────────────────────────────────────────────
+# â”€â”€ Public API â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 
 def extract_rows(context: BrowserContext) -> list[dict]:
@@ -321,12 +305,11 @@ def extract_rows(context: BrowserContext) -> list[dict]:
     fetches the doc via the browser's own credentials, parses it and
     downloads images, then closes the temp page.
     """
-    log.info("Opening temp page for Google Doc extraction...")
     temp_page = context.new_page()
     try:
         html = _fetch_doc_html(temp_page, GOOGLE_DOC_ID)
         rows = _parse_and_download(html, temp_page)
     finally:
         temp_page.close()
-        log.info("Temp page closed.")
     return rows
+

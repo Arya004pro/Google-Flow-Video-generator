@@ -1,6 +1,6 @@
-"""
-modules/browser.py
-──────────────────
+﻿"""
+modules/brave_browser_cdp.py
+â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 Attaches Playwright to an already-running Brave browser via Chrome
 DevTools Protocol (CDP).
 
@@ -25,17 +25,17 @@ def attach_to_brave() -> tuple:
     p = sync_playwright().start()
     try:
         browser = p.chromium.connect_over_cdp(CDP_ENDPOINT)
-        log.info(f"✅ Attached to Brave via CDP at {CDP_ENDPOINT}")
+        log.info(f"âœ… Attached to Brave via CDP at {CDP_ENDPOINT}")
     except Exception as e:
         p.stop()
         raise RuntimeError(
             f"\n{'='*60}\n"
-            f"❌  Could not connect to Brave at {CDP_ENDPOINT}\n"
+            f"âŒ  Could not connect to Brave at {CDP_ENDPOINT}\n"
             f"{'='*60}\n"
             f"ACTION REQUIRED:\n"
             f"  1. Close your current Brave browser.\n"
             f"  2. Double-click  launch_brave_debug.bat  in the project folder.\n"
-            f"  3. Wait for Brave to open, then run  python main.py  again.\n"
+            f"  3. Wait for Brave to open, then run  python automation_runner.py  again.\n"
             f"{'='*60}\n"
             f"Technical error: {e}"
         )
@@ -60,3 +60,4 @@ def open_fresh_page(context: BrowserContext) -> Page:
     """Opens a brand-new tab and returns it."""
     page = context.new_page()
     return page
+

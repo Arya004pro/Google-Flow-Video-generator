@@ -1,4 +1,4 @@
-@echo off
+﻿@echo off
 echo ============================================================
 echo  Setup: Installing Python dependencies
 echo ============================================================
@@ -27,6 +27,7 @@ echo ============================================================
 echo  Setup complete! Next steps:
 echo   1. Double-click  launch_brave_debug.bat
 echo   2. Log into Google in the Brave window that opens
-echo   3. Run:  python main.py
+echo   3. Run:  python automation_runner.py
 echo ============================================================
 pause
+

@@ -1,29 +1,29 @@
-"""
-modules/flow_controller.py
-──────────────────────────
+﻿"""
+modules/google_flow_automation.py
+â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 All UI interaction with Google Flow (labs.google.fx/tools/flow).
 
 Key behaviours implemented (per user spec / screenshots):
 
-  Screenshot 5 — Home page:
-    • Always click "+ New project" before starting each row.
+  Screenshot 5 â€” Home page:
+    â€¢ Always click "+ New project" before starting each row.
 
-  Screenshot 2 — Config panel:
-    • Ensure Video / Frames / 16:9 / x1 / Veo 3.1 - Fast are active.
-    • The config panel appears after a new project opens.
+  Screenshot 2 â€” Config panel:
+    â€¢ Ensure Video / Frames / 16:9 / x1 / Veo 3.1 - Fast are active.
+    â€¢ The config panel appears after a new project opens.
 
-  Screenshot 3 — Frame upload overlay:
-    • Click "Start" → overlay opens → click "Upload image" → file chooser.
-    • Wait for the UI to show 100 % render before moving on.
-    • Repeat for "End".
+  Screenshot 3 â€” Frame upload overlay:
+    â€¢ Click "Start" â†’ overlay opens â†’ click "Upload image" â†’ file chooser.
+    â€¢ Wait for the UI to show 100 % render before moving on.
+    â€¢ Repeat for "End".
 
   User requirement:
-    • After BOTH frames are 100 %, paste the prompt and press Enter.
+    â€¢ After BOTH frames are 100 %, paste the prompt and press Enter.
 
-  Screenshot 4 — Download:
-    • After video is generated, click the 3-dot (⋮) menu on the video card.
-    • Click "Download" → sub-menu opens.
-    • Click "1080p" to download at upscaled 1080p resolution.
+  Screenshot 4 â€” Download:
+    â€¢ After video is generated, click the 3-dot (â‹®) menu on the video card.
+    â€¢ Click "Download" â†’ sub-menu opens.
+    â€¢ Click "1080p" to download at upscaled 1080p resolution.
 """
 
 import logging
@@ -48,15 +48,13 @@ from config import (
 log = logging.getLogger(__name__)
 
 
-# ── Helper: robust click ────────────────────────────────────────────────────
+# â”€â”€ Helper: robust click â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 
 def _click(page: Page, locator, label: str = ""):
     """Click a locator and wait POST_CLICK_DELAY ms."""
     locator.click()
     page.wait_for_timeout(POST_CLICK_DELAY)
-    if label:
-        log.info(f"   Clicked: {label}")
 
 
 _CONFIG_TAB_SELECTOR_BY_LABEL = {
@@ -67,7 +65,7 @@ _CONFIG_TAB_SELECTOR_BY_LABEL = {
 }
 
 
-# ── Phase A: Create new project ─────────────────────────────────────────────
+# â”€â”€ Phase A: Create new project â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 
 def create_new_project(page: Page):
@@ -75,7 +73,6 @@ def create_new_project(page: Page):
     Navigate to Flow home (screenshot 5) and click '+ New project'.
     Always do this before processing each row for a clean slate.
     """
-    log.info("Navigating to Google Flow home page...")
     page.goto(FLOW_HOME_URL, wait_until="domcontentloaded", timeout=30_000)
     page.wait_for_timeout(2_000)  # let the page settle
 
@@ -99,10 +96,10 @@ def create_new_project(page: Page):
     # Wait for the new project page to load (URL changes to /project/...)
     page.wait_for_url("**/flow/project/**", timeout=20_000)
     page.wait_for_timeout(2_000)
-    log.info(f"✅ New project created: {page.url}")
+    log.info(f"âœ… New project created")
 
 
-# ── Phase B: Verify / apply configuration ───────────────────────────────────
+# â”€â”€ Phase B: Verify / apply configuration â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 
 def _is_active(btn) -> bool:
@@ -130,10 +127,7 @@ def _ensure_active(page: Page, label: str):
     btn.wait_for(state="visible", timeout=8_000)
 
     if not _is_active(btn):
-        log.info(f"   Activating: {label}")
         _click(page, btn, label)
-    else:
-        log.info(f"   Already active: {label}")
 
 
 def _config_popup_visible(page: Page) -> bool:
@@ -185,8 +179,6 @@ def verify_and_apply_config(page: Page):
     Verifies / sets: Video, Frames, 16:9, x1, Veo 3.1 - Fast.
     Matches what is visible in screenshot 2.
     """
-    log.info("Checking Google Flow configuration...")
-
     # The config panel pops up when you hover / click the submit area.
     # Make sure it's open.
     _open_config_panel(page)
@@ -198,7 +190,7 @@ def verify_and_apply_config(page: Page):
     _ensure_active(page, cfg["mode"])  # "Video"
     page.wait_for_timeout(500)
 
-    # 2. Frames type  →  triggers Start/End upload zones
+    # 2. Frames type  â†’  triggers Start/End upload zones
     _ensure_active(page, cfg["type"])  # "Frames"
     page.wait_for_timeout(800)
 
@@ -210,7 +202,7 @@ def verify_and_apply_config(page: Page):
     _ensure_active(page, cfg["count"])  # "x1"
     page.wait_for_timeout(500)
 
-    # 5. Model dropdown — verify text contains "Veo 3.1"
+    # 5. Model dropdown â€” verify text contains "Veo 3.1"
     model_name = cfg["model"]
     dropdown = page.locator(
         '[role="combobox"], select, [aria-haspopup="listbox"]'
@@ -222,15 +214,13 @@ def verify_and_apply_config(page: Page):
             _click(page, dropdown, "model dropdown")
             page.locator(f'[role="option"]:has-text("{model_name}")').click()
             page.wait_for_timeout(POST_CLICK_DELAY)
-        else:
-            log.info(f"   Model already correct: {current}")
     except Exception as e:
-        log.warning(f"   Could not verify model dropdown: {e}")
+        log.warning(f"Could not verify model: {e}")
 
-    log.info("✅ Configuration verified.")
+    log.info("âœ… Configuration verified.")
 
 
-# ── Phase C: Upload frames ───────────────────────────────────────────────────
+# â”€â”€ Phase C: Upload frames â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 
 def _wait_for_upload_complete(page: Page, frame_label: str, image_name: str):
@@ -240,7 +230,6 @@ def _wait_for_upload_complete(page: Page, frame_label: str, image_name: str):
     Some Flow builds do not expose a stable progress percentage in the DOM,
     so we verify using practical UI signals and avoid long blind waits.
     """
-    log.info(f"   Waiting for {frame_label} frame upload confirmation...")
 
     strategies = [
         # Uploaded asset name appears in the asset panel.
@@ -263,7 +252,7 @@ def _wait_for_upload_complete(page: Page, frame_label: str, image_name: str):
     for i, strategy in enumerate(strategies, 1):
         try:
             strategy()
-            log.info(f"   ✅ {frame_label} frame upload complete (strategy {i}).")
+            log.info(f"âœ… {frame_label} frame uploaded")
             page.wait_for_timeout(600)
             return
         except Exception:
@@ -271,7 +260,7 @@ def _wait_for_upload_complete(page: Page, frame_label: str, image_name: str):
 
     # Fallback: short buffer so we don't stall for minutes.
     log.warning(
-        f"   ⚠  Could not confirm {frame_label} frame upload via UI signals. "
+        f"   âš   Could not confirm {frame_label} frame upload via UI signals. "
         f"Proceeding after a short buffer."
     )
     page.wait_for_timeout(2_000)
@@ -284,7 +273,7 @@ def upload_frame(page: Page, frame_label: str, image_path: Path):
     Flow per screenshot 3:
       1. Click the "Start" or "End" button in the bottom input area.
       2. Asset picker overlay opens (shows "Upload image" at bottom-left).
-      3. Click "Upload image" → system file-chooser opens.
+      3. Click "Upload image" â†’ system file-chooser opens.
       4. Select the local image file.
       5. Wait for 100 % render.
     """
@@ -310,19 +299,17 @@ def upload_frame(page: Page, frame_label: str, image_path: Path):
         )
 
     # 3. Click "Upload image" and intercept file chooser
-    log.info(f"   Clicking 'Upload image' for {frame_label}...")
     with page.expect_file_chooser(timeout=10_000) as fc_info:
         upload_text.click()
 
     file_chooser = fc_info.value
     file_chooser.set_files(str(image_path))
-    log.info(f"   File selected: {image_path.name}")
 
     # 4. Wait for the render to complete
     _wait_for_upload_complete(page, frame_label, image_path.name)
 
 
-# ── Phase D: Paste prompt and submit ────────────────────────────────────────
+# â”€â”€ Phase D: Paste prompt and submit â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 
 def paste_prompt_and_submit(page: Page, prompt: str):
@@ -332,8 +319,6 @@ def paste_prompt_and_submit(page: Page, prompt: str):
     Uses pyperclip + Ctrl+V for reliability with long text blocks.
     Falls back to fill() if clipboard fails.
     """
-    log.info(f"Pasting prompt ({len(prompt):,} chars)...")
-
     prompt_box = page.locator(FLOW_SELECTORS["prompt_box"]).first
     try:
         prompt_box.wait_for(state="visible", timeout=10_000)
@@ -383,7 +368,6 @@ def paste_prompt_and_submit(page: Page, prompt: str):
             pyperclip.copy(prompt)
             prompt_box.press("Control+v")
             page.wait_for_timeout(500)
-            log.info("   Prompt inserted via clipboard paste fallback.")
         except Exception as e:
             log.warning(f"   Clipboard paste failed ({e}).")
 
@@ -395,9 +379,6 @@ def paste_prompt_and_submit(page: Page, prompt: str):
 
     if not _prompt_contains_snippet():
         raise RuntimeError("Prompt text was not inserted into Flow input box.")
-
-    log.info("   Prompt verified in input box.")
-    log.info(f"   Prompt preview: {prompt[:120].replace(chr(10), ' ')}")
 
     # Keep prompt visible briefly so the operator can see it before submit.
     page.wait_for_timeout(3000)
@@ -411,18 +392,17 @@ def paste_prompt_and_submit(page: Page, prompt: str):
 
     try:
         if submit_btn.count() > 0 and submit_btn.is_visible():
-            _click(page, submit_btn, "Create submit button")
+            _click(page, submit_btn)
         else:
-            log.info("   Create button not visible, submitting via Enter key...")
             prompt_box.press("Enter")
     except Exception:
         # If button click fails due transient UI state, Enter is a safe fallback.
         prompt_box.press("Enter")
 
-    log.info("✅ Prompt submitted.")
+    log.info("âœ… Prompt submitted.")
 
 
-# ── Phase E: Wait for video and download at 1080p ───────────────────────────
+# â”€â”€ Phase E: Wait for video and download at 1080p â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 
 def _find_candidate_more_buttons(page: Page) -> list:
@@ -476,7 +456,7 @@ def _find_candidate_more_buttons(page: Page) -> list:
 
 
 def _reveal_media_card_controls(page: Page):
-    """Hover likely media tiles to reveal hidden card action buttons (including ⋮)."""
+    """Hover likely media tiles to reveal hidden card action buttons (including â‹®)."""
     media = page.locator("video, img")
     try:
         count = min(media.count(), 40)
@@ -652,9 +632,8 @@ def _download_from_resolution_menu(page: Page, save_path: Path) -> bool:
                     log.warning(f"   1080p not available; falling back to {quality}.")
 
                 save_path.parent.mkdir(parents=True, exist_ok=True)
-                log.info(f"   Saving video to: {save_path}")
                 download.save_as(str(save_path))
-                log.info(f"✅ Video saved → {save_path}")
+                log.info(f"âœ… Video saved â†’ {save_path}")
                 return True
             except Exception:
                 continue
@@ -714,11 +693,9 @@ def wait_and_download_1080p(
     then downloads it at 1080p resolution.
 
     Per screenshot 4:
-      3-dot (⋮) → "Download" → sub-menu → "1080p" (Upscaled)
+      3-dot (â‹®) â†’ "Download" â†’ sub-menu â†’ "1080p" (Upscaled)
     """
-    log.info(
-        f"Waiting for video generation (up to {GENERATION_TIMEOUT // 60_000} min)..."
-    )
+    log.info("Waiting for video generation...")
 
     deadline = time.time() + GENERATION_TIMEOUT / 1_000
     min_guard_seconds = 20
@@ -736,12 +713,10 @@ def wait_and_download_1080p(
             preferred = {sig for sig in current_sigs if sig not in excluded}
 
         if _generation_progress_visible(page):
-            log.info("   Generation progress is visible... checking again in 5 s")
             page.wait_for_timeout(POLL_INTERVAL)
             continue
 
         if elapsed < min_guard_seconds:
-            log.info("   Waiting for post-submit guard window... checking again in 5 s")
             page.wait_for_timeout(POLL_INTERVAL)
             continue
 
@@ -762,9 +737,8 @@ def wait_and_download_1080p(
                     continue
 
                 save_path.parent.mkdir(parents=True, exist_ok=True)
-                log.info(f"   Saving video to: {save_path}")
                 direct_download.save_as(str(save_path))
-                log.info("✅ Video saved via direct Download action.")
+                log.info("âœ… Video saved via direct Download action.")
                 return save_path
 
             if _download_from_resolution_menu(page, save_path):
@@ -783,7 +757,6 @@ def wait_and_download_1080p(
             page.wait_for_timeout(POLL_INTERVAL)
             continue
 
-        log.info("   Still generating... checking again in 5 s")
         page.wait_for_timeout(POLL_INTERVAL)
 
     raise TimeoutError(
@@ -792,26 +765,24 @@ def wait_and_download_1080p(
     )
 
 
-# ── Phase F: Full row pipeline ───────────────────────────────────────────────
+# â”€â”€ Phase F: Full row pipeline â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 
 def process_row(page: Page, row: dict) -> Path:
     """
     Processes one table row end-to-end:
-      1. Create new project  (fresh start — screenshot 5)
+      1. Create new project  (fresh start â€” screenshot 5)
       2. Configure settings  (screenshot 2)
-      3. Upload start frame  → wait 100%
-      4. Upload end frame    → wait 100%
+      3. Upload start frame  â†’ wait 100%
+      4. Upload end frame    â†’ wait 100%
       5. Paste prompt + Enter
-      6. Wait for video      → 3-dot → Download → 1080p  (screenshot 4)
+      6. Wait for video      â†’ 3-dot â†’ Download â†’ 1080p  (screenshot 4)
       7. Return saved path
     """
     from datetime import datetime
 
     row_num = row["row_num"]
-    log.info(f"\n{'=' * 60}")
-    log.info(f"Processing row {row_num}")
-    log.info(f"{'=' * 60}")
+    log.info(f"\nProcessing row {row_num}...")
 
     # Step 1: New project
     create_new_project(page)
@@ -842,5 +813,6 @@ def process_row(page: Page, row: dict) -> Path:
         baseline_menu_signatures=baseline_menu_signatures,
     )
 
-    log.info(f"✅ Row {row_num} complete → {save_path}")
+    log.info(f"âœ… Row {row_num}: Video saved to {save_path.name}")
     return save_path
+

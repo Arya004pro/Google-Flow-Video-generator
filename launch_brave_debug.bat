@@ -1,4 +1,4 @@
-@echo off
+﻿@echo off
 echo ============================================================
 echo  Launching Brave Browser with Remote Debugging (Port 9222)
 echo ============================================================
@@ -17,6 +17,7 @@ echo.
 echo Please:
 echo   1. Wait for Brave to fully load
 echo   2. Log into your Google account if prompted
-echo   3. Then run:  python main.py
+echo   3. Then run:  python automation_runner.py
 echo.
 pause
+
